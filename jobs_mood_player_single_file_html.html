@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jobs Mood Player</title>
+  <style>
+    :root { --pad:20px; }
+    body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, "Noto Sans", sans-serif; background:#0b0f14; color:#e5e7eb; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: var(--pad); }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+    h1 { font-size: 20px; font-weight:600; margin:0; letter-spacing:.2px; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; }
+    button, select { background:#111827; color:#e5e7eb; border:1px solid #374151; padding:10px 12px; border-radius:999px; cursor:pointer; font-size:14px; }
+    button:hover { background:#0f172a; }
+    .pill { opacity:.9 }
+    .pill.active { border-color:#93c5fd; box-shadow: 0 0 0 2px rgba(147,197,253,.25) inset; }
+    .player { aspect-ratio: 16/9; width: 100%; background:#0f172a; border:1px solid #1f2937; border-radius:16px; overflow:hidden; }
+    .row { display:flex; gap:12px; align-items:center; }
+    .grow { flex:1; }
+    .muted { color:#9CA3AF; font-size:12px; }
+    .footer { margin-top:10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; border:1px solid #374151; padding:2px 6px; border-radius:6px; }
+    a { color:#93c5fd; text-decoration:none }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Jobs Mood Player</h1>
+      <div class="bar">
+        <button class="pill" data-mood="inspire">Inspire</button>
+        <button class="pill" data-mood="product">Product</button>
+        <button class="pill" data-mood="design">Design</button>
+        <button class="pill" data-mood="toughlove">Tough‑love</button>
+        <button class="pill" data-mood="candid">Candid</button>
+        <button class="pill" data-mood="zen">Zen</button>
+        <button id="randomBtn" title="Surprise me">🎲</button>
+      </div>
+    </header>
+
+    <div id="player" class="player"></div>
+
+    <div class="footer">
+      <div class="muted">Tip: <span class="kbd">1–6</span> to switch mood • <span class="kbd">N</span> next video • Shareable URL keeps mood.</div>
+      <div class="muted">No API keys. Uses YouTube search playlists.</div>
+    </div>
+  </div>
+
+  <script>
+    // Map moods to YouTube search queries (playlist built from search results)
+    const QUERIES = {
+      inspire: "steve jobs stanford commencement 2005 motivation",
+      product: "steve jobs keynote launch iphone macworld 2007 2008 demo",
+      design:  "steve jobs design philosophy simplicity typography apple industrial design",
+      toughlove: "steve jobs wwdc 1997 q&a brutal honest feedback marketing is about values",
+      candid:  "steve jobs interview 1995 lost interview charisma next computer pixar",
+      zen:     "steve jobs buddhism focus simplicity life lessons quotes"
+    };
+
+    // Keyboard mapping
+    const KEYS = ["inspire","product","design","toughlove","candid","zen"]; // 1..6
+
+    let player; // YT player instance
+
+    // Load YouTube IFrame API
+    const tag = document.createElement('script');
+    tag.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(tag);
+
+    function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+    function setActive(mood){
+      document.querySelectorAll('.pill').forEach(b=>{
+        b.classList.toggle('active', b.dataset.mood===mood);
+      });
+    }
+
+    function loadMood(mood, autoplay=true){
+      if(!QUERIES[mood]) mood = 'inspire';
+      history.replaceState({}, '', location.pathname + `#${mood}`);
+      setActive(mood);
+
+      const startIndex = Math.floor(Math.random()*8); // jump somewhere in the search playlist
+      if(player){
+        player.loadPlaylist({ listType:'search', list: QUERIES[mood], index: startIndex, suggestedQuality:'hd720' });
+        if(autoplay) player.playVideo();
+      } else {
+        // First init will call onPlayerReady then loadMood again
+      }
+    }
+
+    // YouTube API callback
+    window.onYouTubeIframeAPIReady = function(){
+      player = new YT.Player('player', {
+        height: '100%', width: '100%', videoId: 'UF8uR6Z6KLc',
+        playerVars: { rel:0, modestbranding:1, color:'white', iv_load_policy:3, autoplay:1 },
+        events: {
+          onReady: function(){
+            const initial = (location.hash||'').replace('#','') || 'inspire';
+            loadMood(initial);
+          }
+        }
+      });
+    }
+
+    // UI wiring
+    document.addEventListener('click', (e)=>{
+      const mood = e.target.closest('[data-mood]')?.dataset.mood;
+      if(mood){ loadMood(mood); }
+      if(e.target.id==='randomBtn'){ loadMood(Object.keys(QUERIES)[Math.floor(Math.random()*Object.keys(QUERIES).length)]); }
+    });
+
+    document.addEventListener('keydown', (e)=>{
+      if(e.target.tagName === 'INPUT' || e.target.isContentEditable) return;
+      if(e.key>='1' && e.key<='6'){ loadMood(KEYS[Number(e.key)-1]); }
+      if(e.key==='n' || e.key==='N'){ if(player) player.nextVideo(); }
+    });
+  </script>
+</body>
+</html>
