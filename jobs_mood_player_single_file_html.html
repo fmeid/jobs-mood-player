@@ -48,7 +48,7 @@
   </div>
 
   <script>
-    // Map moods to YouTube search queries (playlist built from search results)
+    // --- Fallback-friendly Jobs Mood Player (works even with ad blockers) ---
     const QUERIES = {
       inspire: "steve jobs stanford commencement 2005 motivation",
       product: "steve jobs keynote launch iphone macworld 2007 2008 demo",
@@ -58,64 +58,84 @@
       zen:     "steve jobs buddhism focus simplicity life lessons quotes"
     };
 
-    // Keyboard mapping
+    // Curated fallback video IDs per mood (no API required)
+    const FALLBACK_IDS = {
+      inspire: ["UF8uR6Z6KLc", "1i9kcBHX2Nw", "Hd_ptbiPoXM"], // Stanford, 1997 WWDC clip, 2001 intro
+      product: ["x7qPAY9JqE4", "9ou608QQRq8", "VQKMoT-6XSg"], // iPhone 2007, iPad 2010, iMac 1998
+      design:  ["sJMedMB3G0w", "2A2XBoxtcUA", "iS4yY0YwPqE"],
+      toughlove:["FF-tKLISfPE", "Upvk9Zx4Jko", "WkZHpG6W1gk"],
+      candid:  ["cFEarBzelBs", "RZ7wQd2K2Yw", "qQnZ-9QH3Gk"],
+      zen:     ["aEr6K1bwIVs", "029fSeOaGio", "rQKis2Cfpeo"]
+    };
+
     const KEYS = ["inspire","product","design","toughlove","candid","zen"]; // 1..6
-
-    let player; // YT player instance
-
-    // Load YouTube IFrame API
-    const tag = document.createElement('script');
-    tag.src = "https://www.youtube.com/iframe_api";
-    document.head.appendChild(tag);
+    const playerEl = document.getElementById('player');
+    let ytPlayer = null;
 
     function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
-
+    function validMood(m){ return Object.prototype.hasOwnProperty.call(QUERIES, m) ? m : 'inspire'; }
     function setActive(mood){
-      document.querySelectorAll('.pill').forEach(b=>{
-        b.classList.toggle('active', b.dataset.mood===mood);
-      });
+      document.querySelectorAll('.pill').forEach(b=>b.classList.toggle('active', b.dataset.mood===mood));
     }
 
-    function loadMood(mood, autoplay=true){
-      if(!QUERIES[mood]) mood = 'inspire';
-      history.replaceState({}, '', location.pathname + `#${mood}`);
+    function hashMood(){ return validMood((location.hash||'').replace('#','')); }
+
+    function mountNoCookieIframe(mood){
+      const id = pick(FALLBACK_IDS[mood] || FALLBACK_IDS.inspire);
+      const src = `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&autoplay=1`;
+      playerEl.innerHTML = `<iframe src="${src}" title="YouTube video" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen style="width:100%;height:100%;border:0"></iframe>`;
       setActive(mood);
-
-      const startIndex = Math.floor(Math.random()*8); // jump somewhere in the search playlist
-      if(player){
-        player.loadPlaylist({ listType:'search', list: QUERIES[mood], index: startIndex, suggestedQuality:'hd720' });
-        if(autoplay) player.playVideo();
-      } else {
-        // First init will call onPlayerReady then loadMood again
-      }
+      history.replaceState({}, '', location.pathname + `#${mood}`);
     }
 
-    // YouTube API callback
-    window.onYouTubeIframeAPIReady = function(){
-      player = new YT.Player('player', {
-        height: '100%', width: '100%', videoId: 'UF8uR6Z6KLc',
-        playerVars: { rel:0, modestbranding:1, color:'white', iv_load_policy:3, autoplay:1 },
-        events: {
-          onReady: function(){
-            const initial = (location.hash||'').replace('#','') || 'inspire';
-            loadMood(initial);
-          }
-        }
-      });
+    function loadMoodYT(mood){
+      if(!ytPlayer){ mountNoCookieIframe(mood); return; }
+      const startIndex = Math.floor(Math.random()*8);
+      ytPlayer.loadPlaylist({ listType:'search', list: QUERIES[mood], index: startIndex, suggestedQuality:'hd720' });
+      ytPlayer.playVideo();
+      setActive(mood);
+      history.replaceState({}, '', location.pathname + `#${mood}`);
     }
+
+    // Try YouTube IFrame API first (better shuffle/search). If blocked, fall back to nocookie embeds.
+    (function init(){
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.async = true;
+      script.onerror = () => mountNoCookieIframe(hashMood());
+      document.head.appendChild(script);
+
+      // If API never calls back within 3000ms, assume blocked and fallback
+      const failTimer = setTimeout(()=>{ if(!window.YT || !window.YT.Player){ mountNoCookieIframe(hashMood()); } }, 3000);
+
+      window.onYouTubeIframeAPIReady = function(){
+        clearTimeout(failTimer);
+        ytPlayer = new YT.Player('player', {
+          height: '100%', width: '100%', videoId: pick(FALLBACK_IDS.inspire),
+          playerVars: { rel:0, modestbranding:1, color:'white', iv_load_policy:3, autoplay:1 },
+          events: { onReady: () => loadMoodYT(hashMood()) }
+        });
+      };
+    })();
 
     // UI wiring
     document.addEventListener('click', (e)=>{
       const mood = e.target.closest('[data-mood]')?.dataset.mood;
-      if(mood){ loadMood(mood); }
-      if(e.target.id==='randomBtn'){ loadMood(Object.keys(QUERIES)[Math.floor(Math.random()*Object.keys(QUERIES).length)]); }
+      if(!mood) return;
+      if(ytPlayer){ loadMoodYT(mood); } else { mountNoCookieIframe(mood); }
+    });
+
+    document.getElementById('randomBtn')?.addEventListener('click', ()=>{
+      const mood = pick(Object.keys(QUERIES));
+      if(ytPlayer){ loadMoodYT(mood); } else { mountNoCookieIframe(mood); }
     });
 
     document.addEventListener('keydown', (e)=>{
       if(e.target.tagName === 'INPUT' || e.target.isContentEditable) return;
-      if(e.key>='1' && e.key<='6'){ loadMood(KEYS[Number(e.key)-1]); }
-      if(e.key==='n' || e.key==='N'){ if(player) player.nextVideo(); }
+      if(e.key>='1' && e.key<='6'){ const mood = KEYS[Number(e.key)-1]; ytPlayer?loadMoodYT(mood):mountNoCookieIframe(mood); }
+      if(e.key==='n' || e.key==='N'){ try{ ytPlayer?.nextVideo?.(); }catch(_){} }
     });
   </script>
 </body>
 </html>
+
